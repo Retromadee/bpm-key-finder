@@ -649,8 +649,25 @@ final class Updater {
 
 // MARK: - App
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
-    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+/// Sits over the menu bar button and accepts dropped files. Clicks go straight through to the button.
+final class DropView: NSView {
+    weak var owner: AppDelegate?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        registerForDraggedTypes([.fileURL])
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { owner?.draggingEntered(sender) ?? [] }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { owner?.draggingUpdated(sender) ?? [] }
+    override func draggingExited(_ sender: NSDraggingInfo?) { owner?.draggingExited(sender) }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { owner?.performDragOperation(sender) ?? false }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    var item: NSStatusItem!
     let popover = NSPopover()
     let store = Store()
     let updater = Updater()
@@ -667,6 +684,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var launched = false
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        // The icon is a drop target, so it must not start out hidden: menu bar managers like Hidden Bar
+        // hide new icons on the left. Start it near the right edge; ⌘-dragging it is remembered after that.
+        let positionKey = "NSStatusItem Preferred Position BPMKeyFinder"
+        if UserDefaults.standard.object(forKey: positionKey) == nil {
+            UserDefaults.standard.set(240, forKey: positionKey)
+        }
+        item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        item.autosaveName = "BPMKeyFinder"
         guard let button = item.button else { return }
         button.image = Self.icon(busy: false)
         button.toolTip = "BPM Key Finder: drop audio here"
@@ -674,9 +699,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         button.action = #selector(toggle)
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
 
-        // Files dropped on the icon: the status bar window passes drags to its delegate.
-        button.window?.registerForDraggedTypes([.fileURL])
-        button.window?.delegate = self
+        // Files dropped on the icon: a transparent view over the button takes the drag.
+        let drop = DropView(frame: button.bounds)
+        drop.autoresizingMask = [.width, .height]
+        drop.owner = self
+        button.addSubview(drop)
 
         popover.behavior = .transient
         popover.animates = true
@@ -710,9 +737,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         popover.isShown ? popover.performClose(nil) : show()
     }
 
+    /// Takes focus even when another app (the drag's source) is active. macOS 14's cooperative
+    /// NSApp.activate() is refused then, and the popover would close as soon as focus moves.
+    static func activate() {
+        (NSApp as NSApplication).activate(ignoringOtherApps: true)
+    }
+
     func show() {
         guard let button = item.button, !popover.isShown else { return }
-        if #available(macOS 14, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
+        Self.activate()
         if let frame = button.window?.frame, let screen = NSScreen.main, screen.frame.contains(NSPoint(x: frame.midX, y: frame.midY)),
            frame.minX > screen.frame.minX + 1 {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
@@ -745,7 +778,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         item.button?.highlight(false)
         let urls = Self.fileURLs(sender)
         guard !urls.isEmpty else { return false }
-        open(urls)
+        store.add(urls)
+        // Open the popover once the drag has finished, or it closes again with the drag's mouse-up.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { self.show() }
         return true
     }
 
