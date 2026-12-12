@@ -1,26 +1,2 @@
-# Build artifacts (huge — do not commit)
 build/
-dist/
-BPM Key.spec
-graphify-out/
-
-# Python
-__pycache__/
-*.pyc
-*.pyo
-*.egg-info/
-*.egg
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# OS
 .DS_Store
-Thumbs.db
-
-# Temp files
-*.tmp
-*.log
