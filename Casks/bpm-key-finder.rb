@@ -1,6 +1,6 @@
 cask "bpm-key-finder" do
   version "2.0.0"
-  sha256 "90003d03487f63decee1637e0041abd62265c80e478e5550ff96af1b0976ff65"
+  sha256 "734a220217122a9dfc8e948b30913c3c6e96ab0e0a1c0abdb9c8eebef2343a2c"
 
   url "https://github.com/Retromadee/bpm-key-finder/releases/download/v#{version}/BPMKeyFinder-#{version}.dmg"
   name "BPM Key Finder"
